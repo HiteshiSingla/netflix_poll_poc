@@ -1,0 +1,221 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                                                                              ║
+║              ✅ NETFLIX CLAIM POLL POC - PROJECT CREATED                     ║
+║                                                                              ║
+║              Java 11 | Spring Boot 2.7.18 | Google Pub/Sub                  ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+📁 PROJECT LOCATION
+═══════════════════════════════════════════════════════════════════════════════
+/Users/B0317236/Documents/work_xstream/netflix-claim-poll-poc/
+
+🎯 PROJECT PURPOSE
+═══════════════════════════════════════════════════════════════════════════════
+Complete POC for testing INTENTIONAL FAILURES with Google Pub/Sub RETRY mechanism
+Business Logic: Poll Netflix API for claim status with batch processing
+
+✨ KEY FEATURES
+═══════════════════════════════════════════════════════════════════════════════
+✅ Publisher API: Synchronous, publishes messages ONE AT A TIME
+✅ Consumer: BATCH PROCESSING - accumulates messages (default: 50/batch)
+✅ Intentional Failure Testing: Configurable failure rate (0-100%)
+✅ Automatic Retries: Exponential backoff with your config (2m-3m delays)
+✅ Manual ACK/NACK: Business logic controls retries
+✅ Dead Letter Queue: Failed messages after 5 attempts
+✅ Comprehensive Logging: Visual batch summaries, attempt tracking
+
+📋 YOUR EXISTING GCP CONFIGURATION (INTEGRATED)
+═══════════════════════════════════════════════════════════════════════════════
+Topic: netflix-claim-poll
+Subscription: netflix-claim-poll-sub
+Ack Deadline: 2 minutes
+Min Retry Delay: 2 minutes
+Max Retry Delay: 3 minutes
+Max Delivery Attempts: 5
+Dead Letter Topic: netflix-claim-poll-dl
+Message Expiration: 10 minutes
+
+📚 DOCUMENTATION (7 FILES)
+═══════════════════════════════════════════════════════════════════════════════
+1. INDEX.md                      - Start here! Complete documentation index
+2. QUICKSTART.md                 - Get running in 5 minutes
+3. README.md                     - Complete project documentation  
+4. SETUP-GUIDE.md                - Detailed setup with troubleshooting
+5. API-TESTING-GUIDE.md          - API testing scenarios & examples
+6. ARCHITECTURE-EXPLANATION.md   - Deep dive into architecture & logic
+7. PROJECT-SUMMARY.md            - Executive summary & overview
+
+💻 SOURCE CODE (10 FILES)
+═══════════════════════════════════════════════════════════════════════════════
+Java Classes:
+  - NetflixClaimPollApplication.java    (Main application)
+  - PubSubConfig.java                   (Pub/Sub configuration)
+  - ClaimController.java                (REST API endpoints)
+  - ClaimPublisher.java                 (Publisher service)
+  - BatchClaimConsumer.java             (Batch consumer with retry logic)
+  - NetflixApiService.java              (Netflix API mock - replace in prod)
+  - ClaimRequest.java                   (Request model)
+  - ClaimResponse.java                  (Response model)
+  - ClaimStatus.java                    (Status enum)
+
+Configuration:
+  - application.yml                     (Spring Boot config)
+
+🛠️ SCRIPTS (2 FILES)
+═══════════════════════════════════════════════════════════════════════════════
+1. setup-pubsub.sh                - Automated Pub/Sub resource creation
+2. test-api.sh                    - Interactive API testing menu
+
+🚀 QUICK START (5 MINUTES)
+═══════════════════════════════════════════════════════════════════════════════
+
+1. Set Project ID:
+   export GCP_PROJECT_ID="your-project-id"
+
+2. Authenticate:
+   gcloud auth application-default login
+
+3. Create Pub/Sub Resources:
+   ./setup-pubsub.sh
+
+4. Build & Run:
+   mvn clean package
+   mvn spring-boot:run
+
+5. Test:
+   curl -X POST "http://localhost:8080/api/claims/publish/batch?count=10&userId=TEST"
+
+📡 API ENDPOINTS
+═══════════════════════════════════════════════════════════════════════════════
+Health:        GET  /api/claims/health
+Info:          GET  /api/claims/info
+Publish One:   POST /api/claims/publish
+Publish Batch: POST /api/claims/publish/batch?count=N&userId=X
+
+🧪 TESTING INTENTIONAL FAILURES
+═══════════════════════════════════════════════════════════════════════════════
+Already configured with 50% failure rate!
+
+Start app → Publish messages → Watch logs for:
+  ✓ ACK: Success messages (removed from queue)
+  ✗ NACK: Failed messages (will retry)
+  
+Retry Timeline:
+  Attempt 1: Immediate
+  Attempt 2: After 2 minutes
+  Attempt 3: After ~2.4 minutes
+  Attempt 4: After ~2.8 minutes
+  Attempt 5: After 3 minutes
+  Failed:    To Dead Letter Queue
+
+📊 EXPECTED BEHAVIOR (50% Failure Rate)
+═══════════════════════════════════════════════════════════════════════════════
+Publish 20 messages:
+  - ~10 succeed immediately (ACK)
+  - ~10 fail and retry (NACK)
+  - After 2 minutes: ~5 more succeed
+  - After 4-5 minutes: ~2-3 more succeed
+  - After 12-15 minutes: Remaining go to DLQ
+
+🔍 MONITORING
+═══════════════════════════════════════════════════════════════════════════════
+Application Logs:
+  - Batch processing summaries
+  - Delivery attempt tracking
+  - Success/failure breakdown
+
+GCP Console:
+  - Pub/Sub → Subscriptions → netflix-claim-poll-sub
+  - View unacknowledged messages
+  - Check delivery attempts histogram
+  - Monitor DLQ message count
+
+Check DLQ:
+  gcloud pubsub subscriptions pull netflix-claim-poll-dl-sub --limit=5
+
+📖 NEXT STEPS
+═══════════════════════════════════════════════════════════════════════════════
+1. Read INDEX.md for documentation guide
+2. Follow QUICKSTART.md to get started
+3. Test with various failure rates (0%, 50%, 90%)
+4. Monitor retry behavior over 15 minutes
+5. Replace NetflixApiService with real API client
+6. Deploy to production with proper configuration
+
+💡 KEY CONCEPTS DEMONSTRATED
+═══════════════════════════════════════════════════════════════════════════════
+✅ Synchronous Publishing (REST API publishes one at a time)
+✅ Batch Consumption (Consumer accumulates 50 messages)
+✅ Manual ACK/NACK (Business logic controls retries)
+✅ Exponential Backoff (2m → 3m retry delays)
+✅ Dead Letter Queue (After 5 failed attempts)
+✅ Delivery Attempt Tracking (Monitor retry count)
+✅ Intentional Failure Testing (Validate retry before prod)
+
+🎓 WHAT YOU'LL LEARN
+═══════════════════════════════════════════════════════════════════════════════
+✅ How Pub/Sub retry mechanisms work
+✅ When to ACK vs NACK messages
+✅ Exponential backoff behavior
+✅ Dead Letter Queue usage
+✅ Batch processing benefits
+✅ Production deployment considerations
+
+⚙️ CONFIGURATION OPTIONS
+═══════════════════════════════════════════════════════════════════════════════
+Environment Variables:
+  GCP_PROJECT_ID                    - Your GCP project
+  ENABLE_INTENTIONAL_FAILURE=true   - Enable failure testing
+  INTENTIONAL_FAILURE_RATE=0.5      - 50% failure rate
+  BATCH_SIZE=50                     - Messages per batch
+  BATCH_TIMEOUT_MS=5000             - Batch timeout (5 seconds)
+
+🎯 USE CASES
+═══════════════════════════════════════════════════════════════════════════════
+1. Testing retry behavior before production deployment
+2. Validating Pub/Sub configuration is correct
+3. Understanding exponential backoff timing
+4. Learning batch processing patterns
+5. Testing Netflix claim polling workflow
+
+✅ SUCCESS CRITERIA
+═══════════════════════════════════════════════════════════════════════════════
+✓ Messages publish successfully via REST API
+✓ Consumer processes messages in batches
+✓ Intentional failures trigger retries
+✓ Retry attempts increment (1→2→3→4→5)
+✓ Failed messages reach DLQ after max attempts
+✓ Logs show clear visibility
+✓ Ready to integrate with real Netflix API
+
+📞 SUPPORT
+═══════════════════════════════════════════════════════════════════════════════
+Documentation: See INDEX.md for complete guide
+Troubleshooting: See SETUP-GUIDE.md
+API Testing: See API-TESTING-GUIDE.md
+Architecture: See ARCHITECTURE-EXPLANATION.md
+
+🎉 PROJECT STATISTICS
+═══════════════════════════════════════════════════════════════════════════════
+Total Documentation:    ~2,900 lines (7 markdown files)
+Total Source Code:      ~960 lines (10 Java files)
+Total Scripts:          ~300 lines (2 shell scripts)
+Configuration:          2 files (pom.xml, application.yml)
+
+Technology Stack:
+  - Java 11
+  - Spring Boot 2.7.18
+  - Spring Cloud GCP 3.8.0
+  - Google Cloud Pub/Sub
+  - Maven
+  - Lombok
+  - Jackson
+
+════════════════════════════════════════════════════════════════════════════════
+
+                    🚀 Ready to Start! 🚀
+                    
+           Read INDEX.md or QUICKSTART.md to begin
+
+════════════════════════════════════════════════════════════════════════════════

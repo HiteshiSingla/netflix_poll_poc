@@ -1,0 +1,78 @@
+spring:
+  application:
+    name: netflix-claim-poll-poc
+  cloud:
+    gcp:
+      # Your GCP Project ID
+      project-id: prj-wynk-pre-xstrm-svc-01
+#      credentials:
+#        location: file:/absolute/path/to/your/service-account-key.json
+
+      pubsub:
+        enabled: true
+
+server:
+  port: 8080
+
+# Google Pub/Sub Configuration
+# IMPORTANT: Topics and subscriptions must be created before running the application
+pubsub:
+  # Main topic for claim polling requests
+  topic:
+    name: netflix-claim-poll
+    subscription: netflix-claim-poll-sub
+
+  # Dead Letter Queue configuration
+  dead-letter:
+    topic: netflix-claim-poll-dl
+    subscription: netflix-claim-poll-sub
+
+  # Batch Processing Configuration
+  processing:
+    # Batch size - maximum messages to accumulate before processing
+    batch-size: ${BATCH_SIZE:50}
+
+    # Batch timeout (ms) - process batch after this time even if not full
+    batch-timeout-ms: ${BATCH_TIMEOUT_MS:5000}
+
+    # Enable intentional failures for testing retry mechanism
+    enable-intentional-failure: ${ENABLE_INTENTIONAL_FAILURE:true}
+
+    # Rate of intentional failures (0.0 to 1.0)
+    # 0.5 = 50% of messages will fail intentionally
+    intentional-failure-rate: ${INTENTIONAL_FAILURE_RATE:0.5}
+
+# Netflix API Simulation Configuration
+netflix:
+  api:
+    # Simulated API response rates (should sum to ~1.0)
+    claimed-rate: 0.4      # 40% - Claim already processed
+    processing-rate: 0.2   # 20% - Claim currently processing
+    failure-rate: 0.3      # 30% - API error/timeout
+    # Remaining ~10% will be NOT_CLAIMED
+
+# Logging configuration
+logging:
+  level:
+    root: INFO
+    com.netflix.claim: DEBUG
+    com.google.cloud.spring.pubsub: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
+
+# Actuator endpoints
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,env
+  endpoint:
+    health:
+      show-details: always
+
+# Application info
+info:
+  app:
+    name: Netflix Claim Poll POC
+    description: Testing intentional failures with Google Pub/Sub retries
+    version: 1.0.0
