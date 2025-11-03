@@ -41,7 +41,7 @@ public class MessageHandler {
      * Service activator that processes incoming messages.
      * Processes each message individually and acks/nacks accordingly.
      */
-    @ServiceActivator(inputChannel = "claimPollInputChannel")
+//    @ServiceActivator(inputChannel = "claimPollInputChannel")
     public void handleMessage(Message<String> message) {
         Instant startTime = Instant.now();
         BasicAcknowledgeablePubsubMessage originalMessage = null;
@@ -167,9 +167,12 @@ public class MessageHandler {
         return 1;
     }
 
+    @ServiceActivator(inputChannel = "claimPollInputChannel")
+    public void handleMessage2(Message<String> message) {
+        processTest(message);
+    }
     public void processTest(Message<String> message){
         try {
-            count++;
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
             String formattedTime = LocalDateTime.now().format(formatter);
             System.out.println("Time: " + formattedTime);
@@ -177,10 +180,6 @@ public class MessageHandler {
             ClaimRequest request = objectMapper.readValue(payload, ClaimRequest.class);
             String  claimId = request.getClaimId();
             System.out.println("Processing test for claimId=" + claimId);
-            if (count == 3) {
-                Objects.requireNonNull(message.getHeaders().get(GcpPubSubHeaders.ORIGINAL_MESSAGE,
-                        BasicAcknowledgeablePubsubMessage.class)).ack();
-            }
         } catch (Exception e) {
             System.out.println("Exception in processTest: " + e.getMessage());
         }

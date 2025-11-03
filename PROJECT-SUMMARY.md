@@ -2,7 +2,7 @@
 
 ## 🎯 Project Overview
 
-A complete, production-ready proof-of-concept for testing **Google Cloud Pub/Sub retry mechanisms** with **batch processing** in Java 11. Specifically designed to poll Netflix API for claim status and handle intentional failures to validate retry behavior.
+A complete, production-ready proof-of-concept for testing **Google Cloud Pub/Sub retry mechanisms** with **individual message processing** in Java 11. Specifically designed to poll Netflix API for claim status and handle intentional failures to validate retry behavior.
 
 ---
 
@@ -15,11 +15,12 @@ A complete, production-ready proof-of-concept for testing **Google Cloud Pub/Sub
 - Single claim endpoint: `/api/claims/publish`
 - Batch claim endpoint: `/api/claims/publish/batch` (publishes sequentially)
 
-### ✅ Consumer (Batch Mode)
-- Accumulates messages into configurable batches (default: 50)
-- Processes batch when size limit OR timeout reached (default: 5s)
-- Parallel processing within each batch for efficiency
+### ✅ Consumer (Individual Message Processing)
+- Processes each message independently
+- Supports multiple consumer instances for horizontal scaling
+- Messages distributed across all active consumers
 - Manual ACK/NACK control based on business logic
+- Simple DirectChannel integration for message delivery
 
 ### ✅ Retry Mechanism
 - Automatic retries via Pub/Sub subscription policy
@@ -66,7 +67,7 @@ netflix-claim-poll-poc/
 │   │   │   │   └── ClaimResponse.java          # Response model
 │   │   │   ├── service/
 │   │   │   │   ├── ClaimPublisher.java         # Publisher service
-│   │   │   │   ├── BatchClaimConsumer.java     # Batch consumer service
+│   │   │   │   ├── MessageHandler.java         # Message consumer service
 │   │   │   │   └── NetflixApiService.java      # Netflix API (mock)
 │   │   │   └── NetflixClaimPollApplication.java # Main application
 │   │   └── resources/
@@ -127,8 +128,6 @@ Default configuration in `application.yml`:
 ```yaml
 pubsub:
   processing:
-    batch-size: 50                              # Messages per batch
-    batch-timeout-ms: 5000                      # 5 seconds
     enable-intentional-failure: true            # For testing
     intentional-failure-rate: 0.5               # 50% fail rate
 
@@ -206,11 +205,11 @@ curl -X POST "http://localhost:8080/api/claims/publish/batch?count=10&userId=TES
 - Confirm retry delays match expectations
 
 ### 2. Performance Testing
-**Batch Efficiency**: Test throughput with different batch sizes
-- Configure batch size (10, 50, 100)
-- Measure processing time per batch
-- Monitor resource utilization
-- Optimize for your workload
+**Horizontal Scaling**: Test throughput with multiple consumer instances
+- Start multiple consumer instances (1, 2, 3+)
+- Measure messages processed per second
+- Monitor resource utilization across instances
+- Test load distribution across consumers
 
 ### 3. Integration Testing
 **End-to-End Validation**: Test complete message flow
@@ -232,8 +231,8 @@ curl -X POST "http://localhost:8080/api/claims/publish/batch?count=10&userId=TES
 
 ### Publisher vs Consumer Pattern
 - **Publisher**: Synchronous, one message at a time
-- **Consumer**: Batch mode, accumulates and processes efficiently
-- **Best of Both**: Immediate confirmation + efficient processing
+- **Consumer**: Individual processing, scalable across multiple instances
+- **Best of Both**: Immediate confirmation + horizontal scalability
 
 ### Manual ACK Control
 - Not automatic acknowledgment
@@ -259,8 +258,8 @@ curl -X POST "http://localhost:8080/api/claims/publish/batch?count=10&userId=TES
 
 ### With 50% Failure Rate (20 messages):
 
-**First Batch (Immediate)**:
-- ~10 messages ACK (successful)
+**First Attempt (Immediate)**:
+- ~10 messages ACK (successful) 
 - ~10 messages NACK (will retry)
 
 **After 2 minutes**:
@@ -289,7 +288,7 @@ After working with this POC, you'll understand:
 2. ✅ Exponential backoff timing
 3. ✅ When to ACK vs NACK messages
 4. ✅ Dead Letter Queue behavior
-5. ✅ Batch processing benefits
+5. ✅ Horizontal scaling with multiple consumers
 6. ✅ Manual acknowledgment control
 7. ✅ GCP Pub/Sub best practices
 8. ✅ Message delivery guarantees
@@ -402,12 +401,13 @@ You'll know the POC is successful when:
 **Why This Architecture Works**:
 
 1. **Decoupled Publisher/Consumer**: Allows independent scaling and optimization
-2. **Batch Processing**: Dramatically improves throughput for API-heavy workloads
+2. **Horizontal Scaling**: Easy to add more consumer instances for throughput
 3. **Automatic Retries**: Handles transient failures without code changes
 4. **Dead Letter Queue**: Prevents infinite retry loops
 5. **Manual ACK**: Enables business logic-driven retry decisions
 6. **Observable**: Clear visibility into what's happening
 7. **Testable**: Easy to validate before production
+8. **Simple Design**: Individual message processing is easy to understand and debug
 
 ---
 

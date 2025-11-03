@@ -109,17 +109,4 @@ public class ClaimPublisher {
             return CompletableFuture.failedFuture(e);
         }
     }
-
-
-    /**
-     * Publishes a claim request with a generated claim ID.
-     * 
-     * @param userId The user ID
-     * @param metadata Additional metadata
-     * @return CompletableFuture with the published message ID
-     */
-    public CompletableFuture<String> publishClaimRequest(String userId, String metadata) {
-        String claimId = "CLAIM-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        return publishClaimRequest(claimId, userId, metadata);
-    }
 }

@@ -1,29 +1,31 @@
 # Netflix Claim Poll POC with Google Pub/Sub
 
-A comprehensive proof-of-concept for testing **intentional failures** and **retry mechanisms** using Google Cloud Pub/Sub with batch processing.
+A comprehensive proof-of-concept for testing **intentional failures** and **retry mechanisms** using Google Cloud Pub/Sub with individual message processing.
 
 ## 🎯 Project Overview
 
 This application demonstrates:
 - ✅ **Synchronous Publishing**: Publish claim poll requests one at a time via REST API
-- ✅ **Batch Consumption**: Consumer reads and processes messages in batches for efficiency
+- ✅ **Individual Message Processing**: Consumer processes each message independently
 - ✅ **Netflix API Polling**: Simulates polling Netflix API for claim status
 - ✅ **Intentional Failures**: Configurable failure rate to test retry behavior
 - ✅ **Automatic Retries**: Pub/Sub handles retries with exponential backoff
 - ✅ **Dead Letter Queue**: Failed messages after max attempts go to DLQ
 - ✅ **Delivery Attempt Tracking**: Monitor retry attempts for each message
+- ✅ **Horizontal Scaling**: Support for multiple consumer instances
 
 ## 🏗️ Architecture
 
 ```
-┌─────────────┐         ┌──────────────────┐         ┌─────────────────┐
-│   REST API  │ ──────> │  Pub/Sub Topic   │ ──────> │   Subscription  │
-│  (Publish)  │  Sync   │ netflix-claim-   │  Batch  │  (Consumer)     │
-│             │  1-by-1 │      poll        │  Mode   │                 │
-└─────────────┘         └──────────────────┘         └─────────────────┘
+┌─────────────┐         ┌──────────────────┐         ┌─────────────────────┐
+│   REST API  │ ──────> │  Pub/Sub Topic   │ ──────> │   Subscription      │
+│  (Publish)  │  Sync   │ netflix-claim-   │  1-by-1 │  (Consumer)         │
+│             │  1-by-1 │      poll        │  Mode   │  [can have N        │
+└─────────────┘         └──────────────────┘         │   instances]        │
+                                                      └─────────────────────┘
                                                               │
-                                                              ├─> Batch Processor
-                                                              │   (50 msgs/batch)
+                                                              ├─> Message Handler
+                                                              │   (process 1 msg)
                                                               │
                                                               ├─> Netflix API
                                                               │   (Claim Status)
@@ -192,33 +194,33 @@ curl -X POST "http://localhost:8080/api/claims/publish/batch?count=50&userId=TES
 - Multiple retry attempts visible
 - Many messages eventually reach DLQ
 
-### Scenario 4: Test Batch Processing
+### Scenario 4: Test Multiple Consumers (Horizontal Scaling)
 ```bash
-# Small batch size for faster testing
-export BATCH_SIZE=10
-export BATCH_TIMEOUT_MS=3000
+# Start first consumer instance
 mvn spring-boot:run
 
-# Publish messages slowly
-for i in {1..25}; do
-  curl -X POST http://localhost:8080/api/claims/publish \
-    -H "Content-Type: application/json" \
-    -d "{\"claimId\":\"CLAIM-$i\",\"userId\":\"USER-TEST\"}"
-  sleep 0.5
-done
+# In another terminal, start second consumer instance
+SERVER_PORT=8081 mvn spring-boot:run
+
+# In another terminal, start third consumer instance  
+SERVER_PORT=8082 mvn spring-boot:run
+
+# Publish messages - they will be distributed across all consumers
+curl -X POST "http://localhost:8080/api/claims/publish/batch?count=30&userId=USER-TEST"
 ```
 
 **Expected**:
-- Messages accumulate into batches of 10
-- Batch processes when size limit reached OR timeout (3s) expires
-- Efficient parallel processing within each batch
+- Messages distributed across all active consumers
+- Each consumer processes ~10 messages
+- Parallel processing increases throughput
+- Check logs on each instance to see distribution
 
 ## 📊 Monitoring
 
 ### View Application Logs
 ```bash
-# Watch for batch processing
-tail -f logs/application.log | grep "BATCH PROCESSING"
+# Watch for message processing
+tail -f logs/application.log | grep "Processing test"
 
 # Watch for retries
 tail -f logs/application.log | grep "deliveryAttempt"
@@ -253,8 +255,6 @@ gcloud pubsub subscriptions pull netflix-claim-poll-dl-sub \
 |----------|---------|-------------|
 | `pubsub.topic.name` | `netflix-claim-poll` | Main topic name |
 | `pubsub.topic.subscription` | `netflix-claim-poll-sub` | Subscription name |
-| `pubsub.processing.batch-size` | `50` | Max messages per batch |
-| `pubsub.processing.batch-timeout-ms` | `5000` | Batch timeout (ms) |
 | `pubsub.processing.enable-intentional-failure` | `true` | Enable test failures |
 | `pubsub.processing.intentional-failure-rate` | `0.5` | Failure rate (0.0-1.0) |
 | `netflix.api.failure-rate` | `0.3` | API error rate |
@@ -281,13 +281,13 @@ API Request → Publisher Service → Pub/Sub Topic → Confirmation
 - Synchronous operation - waits for publish confirmation
 - Message contains claim ID, user ID, timestamp, metadata
 
-### 2. Batch Consumption
+### 2. Individual Message Consumption
 ```
-Subscription → Batch Accumulator → Batch Processor → Netflix API → ACK/NACK
+Subscription → Message Handler → Netflix API → ACK/NACK
 ```
-- Consumer accumulates messages into batches (default: 50 messages)
-- Batch processes when size limit OR timeout reached
-- Parallel processing within batch for efficiency
+- Consumer processes each message individually
+- Multiple consumer instances can run in parallel
+- Each message is handled independently by one consumer
 
 ### 3. Claim Status Handling
 
@@ -328,32 +328,21 @@ Dead Letter Queue: Message permanently failed
 ✗ NACK: claimId=CLAIM-67890, status=ERROR, attempt=1 - Will retry
 ```
 
-### Batch Summary
+### Message Processing Output
 ```
-╔════════════════════════════════════════════════════════════════╗
-║  BATCH PROCESSING COMPLETED                                    ║
-╠════════════════════════════════════════════════════════════════╣
-║  Total messages:     50                                        ║
-║  Successful (ACK):   25                                        ║
-║  Failed (NACK):      25                                        ║
-║  Processing time:    3842ms                                    ║
-╠════════════════════════════════════════════════════════════════╣
-║  CLAIM STATUS BREAKDOWN:                                       ║
-║    CLAIMED:          10                                        ║
-║    NOT_CLAIMED:      5                                         ║
-║    PROCESSING:       10                                        ║
-║    ERROR:            25                                        ║
-╚════════════════════════════════════════════════════════════════╝
+Time: 2024-01-15 14:32:15
+Processing test for claimId=CLAIM-12345
 ```
 
 ## 🎓 Key Learnings
 
 1. **Publisher is Synchronous**: Messages published one at a time via API ensures controlled message flow
-2. **Consumer is Batch**: Accumulating messages improves throughput and API efficiency
-3. **Manual ACK Control**: Allows precise control over when messages are acknowledged or retried
-4. **Intentional Failures**: Essential for testing retry behavior before production
-5. **Delivery Attempts**: Track retry count to understand retry patterns
-6. **Dead Letter Queue**: Prevents infinite retry loops and captures permanently failed messages
+2. **Consumer Processes Individually**: Each message is processed independently for simplicity
+3. **Horizontal Scaling**: Multiple consumer instances can process messages in parallel
+4. **Manual ACK Control**: Allows precise control over when messages are acknowledged or retried
+5. **Intentional Failures**: Essential for testing retry behavior before production
+6. **Delivery Attempts**: Track retry count to understand retry patterns
+7. **Dead Letter Queue**: Prevents infinite retry loops and captures permanently failed messages
 
 ## 🔧 Troubleshooting
 

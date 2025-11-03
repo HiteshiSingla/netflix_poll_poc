@@ -67,16 +67,16 @@ curl http://localhost:8080/api/claims/health
 curl -X POST "http://localhost:8080/api/claims/publish/batch?count=10&userId=QUICKSTART"
 ```
 
-Watch the application logs for batch processing!
+Watch the application logs for message processing!
 
 ## What's Happening?
 
 1. **Messages published** to Pub/Sub topic one at a time
-2. **Consumer accumulates** messages into a batch
-3. **After 5 seconds** (or 50 messages), batch processes
-4. **Netflix API polled** for each claim (simulated)
-5. **Messages ACKed** (success) or **NACKed** (retry)
-6. **Failed messages retry** automatically after 2 minutes
+2. **Consumer processes** each message individually
+3. **Netflix API polled** for each claim (simulated)
+4. **Messages ACKed** (success) or **NACKed** (retry)
+5. **Failed messages retry** automatically after 2 minutes
+6. **Multiple consumers** can run in parallel for scaling
 
 ## See Retries in Action
 

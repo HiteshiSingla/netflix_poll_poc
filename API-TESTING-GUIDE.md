@@ -26,7 +26,7 @@ curl http://localhost:8080/api/claims/health
 {
   "status": "UP",
   "service": "netflix-claim-poll-poc",
-  "description": "Netflix Claim Polling with Pub/Sub Batch Processing"
+  "description": "Netflix Claim Polling with Pub/Sub Individual Message Processing"
 }
 ```
 
@@ -51,7 +51,8 @@ curl http://localhost:8080/api/claims/info
   "description": "Testing intentional failures with Pub/Sub retries",
   "features": {
     "publisher": "Synchronous, one message at a time",
-    "consumer": "Batch mode - accumulates messages for processing",
+    "consumer": "Individual message processing - processes each message independently",
+    "scaling": "Supports multiple consumer instances for horizontal scaling",
     "retry": "Automatic retries via Pub/Sub subscription policy",
     "dead-letter": "Messages sent to DLQ after max attempts"
   }
@@ -176,25 +177,26 @@ curl -X POST http://localhost:8080/api/claims/publish \
 
 ---
 
-### Scenario 2: Batch Processing Test
+### Scenario 2: Multiple Consumer Test (Horizontal Scaling)
 
-**Objective:** Verify batch accumulation and processing
+**Objective:** Verify message distribution across multiple consumers
 
 ```bash
-# Configure for easy observation
-# In application.yml or env vars:
-# BATCH_SIZE=10
-# BATCH_TIMEOUT_MS=5000
+# Start first consumer
+mvn spring-boot:run
 
-# Publish 25 messages
-curl -X POST "http://localhost:8080/api/claims/publish/batch?count=25&userId=BATCH-TEST"
+# In another terminal, start second consumer on different port
+SERVER_PORT=8081 mvn spring-boot:run
+
+# Publish messages
+curl -X POST "http://localhost:8080/api/claims/publish/batch?count=30&userId=SCALING-TEST"
 ```
 
 **Expected:**
-- First batch of 10 messages processes when batch size reached
-- Second batch of 10 messages processes when batch size reached
-- Third batch of 5 messages processes after 5 second timeout
-- Logs show 3 separate batch processing events
+- Messages distributed across both consumer instances
+- Check logs on both terminals to see distribution
+- Each consumer processes approximately half the messages
+- Total throughput increases with multiple consumers
 
 ---
 

@@ -13,17 +13,18 @@ You need to poll Netflix API to check the claim status for various claim IDs. Th
 4. **Retrying failed requests** automatically
 5. **Managing failed claims** after max retry attempts
 
-### Why Pub/Sub with Batch Processing?
+### Why Pub/Sub with Individual Processing?
 
 **Publisher Side (Synchronous)**:
 - Claims come in one at a time from different sources
 - Each claim needs immediate confirmation of submission
 - REST API provides synchronous acknowledgment
 
-**Consumer Side (Batch)**:
-- Polling Netflix API for individual claims is inefficient
-- Batch processing reduces API overhead
-- Better throughput when processing multiple claims
+**Consumer Side (Individual Processing)**:
+- Each message processed independently for simplicity
+- Supports multiple consumer instances for horizontal scaling
+- Easy to implement retry logic per message
+- Simpler debugging and monitoring
 - Easier to handle transient failures with retries
 
 ---
@@ -112,7 +113,7 @@ Dead Letter Topic: netflix-claim-poll-dl
 - After 5th failure → Dead Letter Queue
 
 **Why These Settings?**:
-- **2m ack deadline**: Enough time for batch processing
+- **2m ack deadline**: Enough time for message processing and Netflix API call
 - **2m min retry**: Gives Netflix API time to process claims
 - **3m max retry**: Prevents excessive delays
 - **5 attempts**: Balances persistence with resource usage
@@ -120,44 +121,42 @@ Dead Letter Topic: netflix-claim-poll-dl
 
 ---
 
-### 4. Batch Consumer Service
+### 4. Message Handler Service
 
-**Location**: `BatchClaimConsumer.java`
+**Location**: `MessageHandler.java`
 
-**Responsibility**: Accumulate and process messages in batches
+**Responsibility**: Process each message individually
 
-**How Batching Works**:
+**How It Works**:
 
 ```
-Messages arrive → Accumulator → Batch full OR timeout → Process batch
-                                                            ↓
-                                    ┌───────────────────────┴────────────────────────┐
-                                    │                                                 │
-                              Thread Pool                                      Thread Pool
-                                Message 1 → Netflix API → ACK/NACK          Message 2 → ...
+Message arrives → MessageHandler → Netflix API → ACK/NACK
 ```
 
-**Batch Triggers**:
-1. **Size trigger**: When batch reaches 50 messages (configurable)
-2. **Time trigger**: After 5 seconds (configurable)
+**Processing Flow**:
+1. **Receive message**: Spring Integration delivers message via DirectChannel
+2. **Extract data**: Parse JSON payload to ClaimRequest
+3. **Check delivery attempt**: Get retry count from message attributes
+4. **Process**: Call Netflix API to check claim status
+5. **ACK/NACK**: Based on response status
 
-**Parallel Processing**:
-- Each message in batch processed in parallel
-- Thread pool sized based on batch size (max 10 threads)
-- Efficient use of CPU and network resources
+**Horizontal Scaling**:
+- Multiple instances can run in parallel
+- Each instance processes messages independently
+- Pub/Sub distributes messages across all active consumers
+- No coordination needed between instances
 
 **Code Flow**:
 ```java
-public void addMessageToBatch(Message<String> message) {
-    synchronized (batchLock) {
-        currentBatch.add(message);
-        
-        if (currentBatch.size() >= batchSize) {
-            processBatch(); // Size trigger
-        } else {
-            scheduleBatchTimeout(); // Time trigger
-        }
-    }
+@ServiceActivator(inputChannel = "claimPollInputChannel")
+public void handleMessage2(Message<String> message) {
+    // Parse message
+    ClaimRequest request = objectMapper.readValue(payload, ClaimRequest.class);
+    
+    // Process single message
+    processTest(message);
+    
+    // ACK handled automatically by framework
 }
 ```
 
@@ -319,9 +318,9 @@ originalMessage.nack(); // Message processing failed
    Message pulled by subscriber
    Delivery Attempt = 1
    
-4. Batch Consumer
-   Message added to batch
-   Batch timeout triggers (5s)
+4. Message Handler
+   Message delivered to handler
+   Processed individually
    
 5. Netflix API Call
    NetflixApiService.pollClaimStatus("C-123", 1)
@@ -405,8 +404,6 @@ originalMessage.nack(); // Message processing failed
 ```yaml
 pubsub:
   processing:
-    batch-size: 5              # Small batches
-    batch-timeout-ms: 2000     # 2 second timeout
     enable-intentional-failure: true
     intentional-failure-rate: 0.5  # 50% fail
 ```
@@ -428,8 +425,6 @@ pubsub:
 ```yaml
 pubsub:
   processing:
-    batch-size: 100            # Larger batches
-    batch-timeout-ms: 10000    # 10 second timeout
     enable-intentional-failure: false
     intentional-failure-rate: 0.0
 ```
@@ -442,7 +437,7 @@ pubsub:
 --max-delivery-attempts=10
 ```
 
-**Result**: Efficient batching, reasonable retry intervals
+**Result**: Reliable processing, reasonable retry intervals
 
 ---
 
@@ -450,23 +445,22 @@ pubsub:
 
 ### Application Logs
 
-**Batch Processing Summary**:
+**Message Processing Output**:
 ```
-╔════════════════════════════════════════════════════════════════╗
-║  BATCH PROCESSING COMPLETED                                    ║
-╠════════════════════════════════════════════════════════════════╣
-║  Total messages:     50                                        ║
-║  Successful (ACK):   35                                        ║
-║  Failed (NACK):      15                                        ║
-║  Processing time:    3842ms                                    ║
-╠════════════════════════════════════════════════════════════════╣
-║  CLAIM STATUS BREAKDOWN:                                       ║
-║    CLAIMED:          20                                        ║
-║    NOT_CLAIMED:      5                                         ║
-║    PROCESSING:       10                                        ║
-║    ERROR:            15                                        ║
-╚════════════════════════════════════════════════════════════════╝
+Time: 2024-01-15 14:32:15
+Processing test for claimId=CLAIM-12345
+
+Time: 2024-01-15 14:32:16
+Processing test for claimId=CLAIM-67890
+
+Time: 2024-01-15 14:32:17
+Processing test for claimId=CLAIM-11111
 ```
+
+**Individual Messages**:
+- Each message logged with timestamp
+- Claim ID displayed for tracking
+- Simple output for easy monitoring
 
 ### GCP Console Metrics
 
@@ -487,7 +481,7 @@ pubsub:
 ## 🧪 Testing Strategy
 
 ### 1. Unit Testing
-- Test individual components (NetflixApiService, BatchClaimConsumer)
+- Test individual components (NetflixApiService, MessageHandler)
 - Mock Pub/Sub interactions
 - Verify ACK/NACK logic
 
@@ -498,10 +492,16 @@ pubsub:
 
 ### 3. Load Testing
 - Publish 1000+ messages
-- Monitor batch processing efficiency
+- Test multiple consumer instances
+- Monitor processing throughput
 - Check for memory leaks
 
-### 4. Chaos Testing
+### 4. Horizontal Scaling Testing
+- Start 2-5 consumer instances
+- Verify message distribution
+- Test load balancing across instances
+
+### 5. Chaos Testing
 - Intentional failures enabled
 - High failure rates (70-90%)
 - Verify retry mechanism and DLQ behavior
@@ -529,13 +529,14 @@ pubsub:
 
 ## 💡 Key Takeaways
 
-1. **Separation of Concerns**: Publisher (sync) vs Consumer (batch) serves different needs
+1. **Separation of Concerns**: Publisher (sync) vs Consumer (individual) serves different needs
 2. **Manual ACK Control**: Essential for business logic-driven retry decisions
-3. **Batch Processing**: Improves throughput and resource utilization
-4. **Retry Configuration**: Balance between persistence and resource usage
-5. **Dead Letter Queue**: Prevents infinite loops and enables manual intervention
-6. **Monitoring**: Critical for production observability
-7. **Testing**: Intentional failures validate retry behavior before production
+3. **Individual Processing**: Simple, scalable approach for message handling
+4. **Horizontal Scaling**: Easy to add more consumer instances for throughput
+5. **Retry Configuration**: Balance between persistence and resource usage
+6. **Dead Letter Queue**: Prevents infinite loops and enables manual intervention
+7. **Monitoring**: Critical for production observability
+8. **Testing**: Intentional failures validate retry behavior before production
 
 ---
 
