@@ -52,7 +52,7 @@ public class PubSubConfig {
 
     /**
      * Inbound channel adapter for consuming messages from Pub/Sub subscription.
-     * Configured for MANUAL ack mode to handle batch processing with custom ack/nack logic.
+     * Configured for MANUAL ack mode to handle custom ack/nack logic based on processing result.
      */
     @Bean
     public PubSubInboundChannelAdapter claimPollInboundAdapter(
@@ -63,7 +63,7 @@ public class PubSubConfig {
                 new PubSubInboundChannelAdapter(pubSubTemplate, subscriptionName);
         
         adapter.setOutputChannel(claimPollInputChannel);
-        adapter.setAckMode(AckMode.MANUAL); // Manual ack for batch processing control
+        adapter.setAckMode(AckMode.MANUAL); // Manual ack for custom ack/nack control
         adapter.setPayloadType(String.class);
         
         log.info("Configured Pub/Sub inbound adapter for subscription: {}", subscriptionName);

@@ -27,14 +27,8 @@ pubsub:
     topic: netflix-claim-poll-dl
     subscription: netflix-claim-poll-sub
 
-  # Batch Processing Configuration
+  # Processing Configuration
   processing:
-    # Batch size - maximum messages to accumulate before processing
-    batch-size: ${BATCH_SIZE:50}
-
-    # Batch timeout (ms) - process batch after this time even if not full
-    batch-timeout-ms: ${BATCH_TIMEOUT_MS:5000}
-
     # Enable intentional failures for testing retry mechanism
     enable-intentional-failure: ${ENABLE_INTENTIONAL_FAILURE:true}
 
